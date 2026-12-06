@@ -548,12 +548,12 @@ RESTRICCIONES:
 
 ## 7. Modelo relacional en 3FN
 
-- Relaciones obtenidas al aplicar la transformación del modelo conceptual.
+<img width="1258" height="470" alt="image" src="https://github.com/user-attachments/assets/85a65a84-27c9-45bf-bed3-f74235ae79ef" />
 
 ### 7.1.  Justificación de la estrategia de transformación de jerarquías
 
-- si se identificaron jerarquías en el MC.
-
+No se han encontrado ninguna jerarquización en el modelado conceptual.
+En el que sí podría haber, en Usuario, se arregla mediante el atributo "rol".
 
 ### 8. Matriz de trazabilidad MC/SQL (opcional):
 
