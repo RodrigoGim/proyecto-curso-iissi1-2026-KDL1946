@@ -16,6 +16,8 @@ CREATE TABLE Cuenta (
 	fecha_apertura DATE NOT NULL DEFAULT CURDATE(),
 	activa TINYINT(1) DEFAULT 1,
 	moneda VARCHAR(3) DEFAULT 'EUR',
+	tipo VARCHAR(255) NOT NULL
+	CONSTRAINT tipo CHECK(tipo IN('corriente','efectivo','tarjeta','ahorro')),
 	FOREIGN KEY (usuarioid) REFERENCES Usuario(id)
 		ON DELETE CASCADE
 		ON UPDATE CASCADE
