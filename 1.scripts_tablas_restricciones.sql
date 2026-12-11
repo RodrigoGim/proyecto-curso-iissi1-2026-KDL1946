@@ -63,8 +63,8 @@ CREATE TABLE Transferencia(
    id_cuenta_destino INT NOT NULL,
    CONSTRAINT cuentas_validas CHECK(id_cuenta_origen <> id_cuenta_destino),
    CONSTRAINT importe_valido CHECK(importe > 0),
-   FOREIGN KEY (id_cuenta_origen) REFERENCES usuario(id),
-   FOREIGN KEY (id_cuenta_destino) REFERENCES usuario(id)
+   FOREIGN KEY (id_cuenta_origen) REFERENCES cuenta(id),
+   FOREIGN KEY (id_cuenta_destino) REFERENCES cuenta(id)
 );
 
 CREATE TABLE Presupuesto(
