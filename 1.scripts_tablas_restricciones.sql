@@ -73,7 +73,7 @@ CREATE TABLE Presupuesto(
 	id_usuario INT NOT NULL,
 	importe DECIMAL(10,2) NOT NULL,
 	mes TINYINT(2) NOT NULL,
-	anio TINYINT(4) NOT NULL,
+	anio SMALLINT(6) NOT NULL,
 	activo TINYINT(1) NOT NULL DEFAULT 1,
 	CONSTRAINT importe_valido CHECK(importe > 0),
 	CONSTRAINT mes_valido CHECK(mes BETWEEN 1 AND 12),
