@@ -55,7 +55,7 @@ CREATE TABLE Movimiento(
 );
 
 CREATE TABLE Transferencia(
-	id_transferencia INT PRIMARY KEY AUTO_INCREMENT,
+	id INT PRIMARY KEY AUTO_INCREMENT,
    importe DECIMAL(10,2) NOT NULL,
    fecha DATE NOT NULL,
    concepto  VARCHAR(255) DEFAULT NULL,
