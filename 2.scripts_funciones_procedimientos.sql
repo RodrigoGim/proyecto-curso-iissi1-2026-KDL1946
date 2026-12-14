@@ -41,7 +41,8 @@ BEGIN
 	WHERE c.usuarioid = p_id_usuario
 	AND m.id_categoria = p_id_categoria
 	AND MONTH(m.fecha_movimiento) = p_mes
-	AND YEAR(m.fecha_movimiento) = p_anio;
+	AND YEAR(m.fecha_movimiento) = p_anio
+	AND tipo = 'gasto';
 	
 	RETURN gastoTotal;
 END//
@@ -96,7 +97,7 @@ BEGIN
 RETURN (SELECT COALESCE(SUM(m.importe), 0)
 	FROM Movimiento m
 	JOIN Cuenta c ON c.id = m.id_cuenta
-	WHERE c.id_usuario = p_id_usuario
+	WHERE c.usuarioid = p_id_usuario
 		AND m.tipo = p_tipo
 		AND MONTH(m.fecha_movimiento) = p_mes
 		AND YEAR(m.fecha_movimiento) = p_anio);
@@ -544,7 +545,7 @@ IF v_tipo_cat <> 'gasto' THEN
 	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-14: solo se pueden presupuestar categorias de tipo gasto';
 END IF;
 
-INSERT INTO Presupuesto (usuarioid, id_categoria, importe, mes, anio, activo)
+INSERT INTO Presupuesto (id_usuario, id_categoria, importe, mes, anio, activo)
 	VALUES (p_id_usuario, p_id_categoria, p_importe, p_mes, p_anio, 1);
 SET p_id_presupuesto = LAST_INSERT_ID();
 END//
