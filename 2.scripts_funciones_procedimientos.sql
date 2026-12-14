@@ -9,7 +9,7 @@ RETURN (SELECT COALESCE(SUM(saldo), 0) FROM Cuenta
 END//
 DELIMITER ;
 
-DELIMITER//
+DELIMITER //
 CREATE FUNCTION fn_tipo_transferencia(p_id_transferencia INT)
 RETURNS VARCHAR(10)
 BEGIN
@@ -234,6 +234,7 @@ SELECT t.id, t.fecha, t.importe, t.concepto,
 END//
 DELIMITER ;
 
+DELIMITER //
 CREATE PROCEDURE sp_listar_categorias(IN p_id_usuario INT)
 BEGIN
 
