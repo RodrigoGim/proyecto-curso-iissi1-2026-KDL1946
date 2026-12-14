@@ -544,7 +544,6 @@ RESTRICCIONES:
 | R.N.10   |       |       |       |       |       |       |       |       |       |       |       |       |       |   X   |       |
 | R.N.11   |       |       |       |       |       |       |       |   X   |       |       |       |       |       |       |   X   |
 
--- fin entregable 2 --
 
 ## 7. Modelo relacional en 3FN
 
@@ -554,30 +553,5 @@ RESTRICCIONES:
 
 No se han encontrado ninguna jerarquización en el modelado conceptual.
 En el que sí podría haber, en Usuario, se arregla mediante el atributo "rol".
-
-### 8. Matriz de trazabilidad MC/SQL (opcional):
-
-- Restricciones sobre el MC / Elementos del modelo tecnológico (SQL) (Triggers, checks, etc.)
-- Incluir Reglas de negocio — Constraints/Triggers en las matrices de trazabilidad para el entregable 3
-
-|       | EntidadX   | AsociaciónX  | RestricciónX  | Entidad2 ...   | 
-|:-------|:-------|:-------|:-------|:-------|
-| TABLA-1 |        |        |        |        |
-| TABLA-2 |        |        |        |        |
-| TABLA-3 |        |        |        |        |
-| TABLA-4 |        |        |        |        |
-| TRIG-1 |        |        |        |        |
-| TRIG-2 | X      | X      |        | X      |
-| TRIG-3 |        | X      |        | X      |
-| TRIG-4 |        |        | X      |        |
-| CONST-1 |        |        |        |        |
-| CONST-2 | X      | X      |        | X      |
-| CONST-3 |        | X      |        | X      |
-| CONST-4 |        |        | X      |        |
-
-Se consideran todo tipo de constraints declarativas (aquellas definidas durante el CREATE TABLE).
--- fin entregable 3 --
-
-## Referencias
 
 
