@@ -608,7 +608,7 @@ CALL sp_listar_usuarios_admin(1); --VALIDO
 CALL sp_listar_usuarios_admin(2); --DENEGADO
 
 
--- PROCEDIMIENTOS QUE MMODIFICAN DATOS
+-- PROCEDIMIENTOS QUE MODIFICAN DATOS
 
 
 CALL sp_crear_categoria(2, 'Suscripciones', 'gasto', 'personal', @id_cat_personal);
