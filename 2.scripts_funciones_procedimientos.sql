@@ -3,7 +3,7 @@ DELIMITER //
 CREATE FUNCTION fn_saldo_total(p_id_usuario INT, p_moneda CHAR(3)) 
 RETURNS DECIMAL(12,2)
 BEGIN
--- R.F.01: saldo total de las cuentas activas del usuario en una moneda
+-- R.F.01: EL SALDO TOTAL ES EL SALDO DE TODAS LAS CUENTAS ACTIVAS DEL USUARIO
 RETURN (SELECT COALESCE(SUM(saldo), 0) FROM Cuenta
 	WHERE usuarioid = p_id_usuario AND activa = 1 AND moneda = p_moneda);
 END//
@@ -60,7 +60,7 @@ DELIMITER //
 CREATE FUNCTION fn_categoria_accesible(p_id_categoria INT, p_id_usuario INT)
 RETURNS TINYINT(1)
 BEGIN
--- RM-12: una categoria es accesible si es general o personal del usuario
+-- RM-12: UNA CATEGORIA ES ACCESIBLE SI ES GENERAL O PERSONAL DEL USUARIO
 RETURN EXISTS (SELECT 1 FROM Categoria
 	WHERE id = p_id_categoria AND (ambito = 'general' OR id_usuario = p_id_usuario));
 END//
@@ -139,7 +139,7 @@ BEGIN
 		AND m.fecha_movimiento BETWEEN p_desde AND p_hasta
 		AND (p_tipo IS NULL OR m.tipo = p_tipo)
 		AND (p_id_categoria IS NULL OR m.id_categoria = p_id_categoria)
-	ORDER BY m.fecha_movimiento DESC, m.id DESC;sp_consultar_movimiento
+	ORDER BY m.fecha_movimiento DESC, m.id DESC;
 END//
 DELIMITER ;
 
@@ -261,7 +261,7 @@ IF COALESCE(p_rol, 'cliente') NOT IN ('cliente', 'administrador') THEN
 	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'el rol debe ser cliente o administrador';
 END IF;
 
-INSERT INTO Usuario (nombre, contrasena, email, fecha_alta, rol)
+INSERT INTO Usuario (nombre, contraseña, email, fecha_alta, rol)
 	VALUES (TRIM(p_nombre), TRIM(p_contrasena), TRIM(p_email), CURDATE(), COALESCE(p_rol, 'cliente'));
 SET p_id_usuario = LAST_INSERT_ID();
 END//
@@ -286,19 +286,19 @@ IF COALESCE(p_saldo_inicial, 0) < 0 THEN
 	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-03: el saldo inicial no puede ser negativo';
 END IF;
 
--- POR DEFECTO: SALDO 0, MONEDA EUR Y CUENTA ACTIVA
-INSERT INTO Cuenta (nombre, tipo, saldo, fecha_apertura, activa, moneda, id_usuario)
+-- POR DEFECTO, SALDO 0, MONEDA = 'EUR' Y ACTIVA
+INSERT INTO Cuenta (nombre, tipo, saldo, fecha_apertura, activa, moneda, usuarioid)
 	VALUES (TRIM(p_nombre), p_tipo, COALESCE(p_saldo_inicial, 0), CURDATE(), 1, COALESCE(p_moneda, 'EUR'), p_id_usuario);
 SET p_id_cuenta = LAST_INSERT_ID();
 END//
 DELIMITER ;
 
 DELIMITER //
-CREATE PROCEDURE `sp_desactivar_cuenta`(IN p_id_usuario INT, IN p_id_cuenta INT)
+CREATE PROCEDURE sp_desactivar_cuenta(IN p_id_usuario INT, IN p_id_cuenta INT)
 BEGIN
 DECLARE v_titular INT;
 
-SELECT id_usuario INTO v_titular FROM Cuenta WHERE id = p_id_cuenta;
+SELECT usuarioid INTO v_titular FROM Cuenta WHERE id = p_id_cuenta;
 IF v_titular IS NULL THEN
 	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'la cuenta no existe';
 END IF;
@@ -316,45 +316,60 @@ CREATE PROCEDURE sp_crear_categoria(IN p_id_usuario INT, IN p_nombre VARCHAR(100
 BEGIN
 DECLARE v_rol VARCHAR(20);
 
-SELECT rol INTO v_rol FROM Usuario WHERE id = p_id_usuario;
-IF v_rol IS NULL THEN
-	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'el usuario no existe';
-END IF;
-IF p_nombre IS NULL OR TRIM(p_nombre) = '' THEN
-	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'faltan datos obligatorios: nombre de la categoria';
-END IF;
-IF p_tipo IS NULL OR p_tipo NOT IN ('ingreso', 'gasto') THEN
-	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'el tipo de categoria debe ser ingreso o gasto';
-END IF;
-IF p_ambito IS NULL OR p_ambito NOT IN ('general', 'personal') THEN
-	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'el ambito debe ser general o personal';
-END IF;
+  SELECT rol INTO v_rol
+  FROM Usuario
+  WHERE id = p_id_usuario;
 
-IF p_ambito = 'general' THEN
-	-- R.N.08: SOLO EL ADMINISTRADOR CREA CATEGORIAS GENERALES
-	IF v_rol <> 'administrador' THEN
-		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'R.N.08: solo un administrador puede crear categorias generales';
-	END IF;
-	-- RM-11: EL NOMBRE NO PUEDE COINCIDER CON NINGUNA DE LAS YA EXISTENTES
-	IF EXISTS (SELECT 1 FROM Categoria WHERE nombre = TRIM(p_nombre)) THEN
-		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-11: ya existe una categoria con ese nombre';
-	END IF;
-	INSERT INTO Categoria (id_usuario, nombre, tipo, ambito)
-		VALUES (NULL, TRIM(p_nombre), p_tipo, 'general');
-ELSE
-	-- RM-02: LAS CATEGORIAS PERSONALES SOLO SON CREADOR POR CLIENTES
-	IF v_rol <> 'cliente' THEN
-		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-02: el creador de una categoria personal debe ser un usuario con rol cliente';
-	END IF;
-	-- RM-11: LA CATEGORIA NO PUEDE COINCIDIR CON UNA GENERAL, NI TAMPOCO CON UNA PERSONAL YA EXISTENTE
-	IF EXISTS (SELECT 1 FROM Categoria
-						WHERE nombre = TRIM(p_nombre) AND (ambito = 'general' OR id_usuario = p_id_usuario)) THEN
-		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-11: ya existe una categoria con ese nombre';
-	END IF;
-	INSERT INTO Categoria (id_usuario, nombre, tipo, ambito)
-		VALUES (p_id_usuario, TRIM(p_nombre), p_tipo, 'personal');
-END IF;
-SET p_id_categoria = LAST_INSERT_ID();
+  IF v_rol IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'el usuario no existe';
+  END IF;
+
+  IF p_nombre IS NULL OR TRIM(p_nombre) = '' THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'faltan datos obligatorios: nombre de la categoria';
+  END IF;
+
+  IF p_tipo IS NULL OR p_tipo NOT IN ('ingreso', 'gasto') THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'el tipo de categoria debe ser ingreso o gasto';
+  END IF;
+
+  IF p_ambito IS NULL OR p_ambito NOT IN ('general', 'personal') THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'el ambito debe ser general o personal';
+  END IF;
+
+  IF p_ambito = 'general' THEN
+    -- R.N.08: SOLO EL ADMINISTRADOR PUEDE CREAR CATEGORÍAS GENERALES
+    IF v_rol <> 'administrador' THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'R.N.08: solo un administrador puede crear categorias generales';
+    END IF;
+
+    -- RM-11: NO PUEDE COINCIDIR CON NINGUNA CATEGORÍA EXISTENTE
+    IF EXISTS (SELECT 1 FROM Categoria WHERE nombre = TRIM(p_nombre)) THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-11: ya existe una categoria con ese nombre';
+    END IF;
+
+    INSERT INTO Categoria (id_usuario, nombre, tipo, ambito)
+    VALUES (NULL, TRIM(p_nombre), p_tipo, 'general');
+  ELSE
+    -- RM-02: LAS CATEGORÍAS PERSONALES SOLO LAS CREA UN CLIENTE
+    IF v_rol <> 'cliente' THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-02: el creador de una categoria personal debe ser un usuario con rol cliente';
+    END IF;
+
+    -- RM-11: NO PUEDE COINCIDIR CON UNA CATEGORÍA GENERAL NI CON UNA PERSONAL DEL MISMO USUARIO
+    IF EXISTS (
+      SELECT 1
+      FROM Categoria
+      WHERE nombre = TRIM(p_nombre)
+        AND (ambito = 'general' OR id_usuario = p_id_usuario)
+    ) THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-11: ya existe una categoria con ese nombre';
+    END IF;
+
+    INSERT INTO Categoria (id_usuario, nombre, tipo, ambito)
+    VALUES (p_id_usuario, TRIM(p_nombre), p_tipo, 'personal');
+  END IF;
+
+  SET p_id_categoria = LAST_INSERT_ID();
 END//
 DELIMITER ;
 
@@ -388,8 +403,8 @@ END IF;
 
 START TRANSACTION;
 
--- R.N.F.03: se bloquea la cuenta para que dos movimientos simultaneos no pierdan ninguna actualizacion del saldo
-SELECT id_usuario, activa, saldo INTO v_titular, v_activa, v_saldo
+-- R.N.F.03: SE BLOQUEA LA CUENTA PARA QUE DOS MOVIMIENTOS SIMULTANEOS NO PIERDAN NINGUNA ACTUALIZACION DEL SALDO
+SELECT usuarioid, activa, saldo INTO v_titular, v_activa, v_saldo
 	FROM Cuenta WHERE id = p_id_cuenta FOR UPDATE;
 
 IF v_titular IS NULL THEN
@@ -402,7 +417,7 @@ IF v_activa = 0 THEN
 	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-09: la cuenta esta inactiva y no admite movimientos';
 END IF;
 
--- RM-06: sin categoria se asigna "Otros gastos" u "Otros ingresos"
+-- RM-06: SIN CATEGORIA SE ASIGNA "OTROS GASTOS" U "OTROS INGRESOS"
 IF p_id_categoria IS NULL THEN
 	SELECT id INTO v_categoria FROM Categoria
 		WHERE ambito = 'general' AND nombre = IF(p_tipo = 'gasto', 'Otros gastos', 'Otros ingresos');
@@ -421,7 +436,7 @@ IF v_tipo_cat <> p_tipo THEN
 	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-06: el tipo del movimiento no coincide con el de su categoria';
 END IF;
 
--- RM-03: un gasto no puede dejar el saldo por debajo de 0
+-- RM-03: UN GASTO NO PUEDE DEJAR EL SALDO EN NEGATIVO
 IF p_tipo = 'gasto' AND p_importe > v_saldo THEN
 	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-03: saldo insuficiente en la cuenta';
 END IF;
@@ -461,16 +476,16 @@ IF p_id_origen = p_id_destino THEN
 	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-07: la cuenta origen y la cuenta destino deben ser distintas';
 END IF;
 
--- R.N.F.03: la transferencia se hace entera o no se hace
+-- R.N.F.03: LA TRANSFERENCIA SE COMPLETA O NO SE HACE
 START TRANSACTION;
 
--- se bloquean las dos cuentas a la vez (siempre en orden de id) para evitar interbloqueos
+-- SE BLOQUEAN LAS DOS CUENTAS A LA VEZ
 SELECT COUNT(*) INTO v_n FROM Cuenta WHERE id IN (p_id_origen, p_id_destino) FOR UPDATE;
 IF v_n < 2 THEN
 	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'la cuenta origen o la cuenta destino no existe';
 END IF;
 
-SELECT id_usuario, activa, saldo, moneda INTO v_titular_o, v_activa_o, v_saldo_o, v_moneda_o
+SELECT usuarioid, activa, saldo, moneda INTO v_titular_o, v_activa_o, v_saldo_o, v_moneda_o
 	FROM Cuenta WHERE id = p_id_origen;
 SELECT activa, moneda INTO v_activa_d, v_moneda_d
 	FROM Cuenta WHERE id = p_id_destino;
@@ -501,7 +516,7 @@ DELIMITER //
 CREATE PROCEDURE sp_crear_presupuesto(IN p_id_usuario INT, IN p_id_categoria INT, IN p_importe DECIMAL(12,2), IN p_mes INT, IN p_anio INT, OUT p_id_presupuesto INT)
 BEGIN
 DECLARE v_tipo_cat VARCHAR(10);
--- RM-13: un presupuesto por usuario, categoria, mes y ano
+-- RM-13: UN PRESUPUESTO POR USUARIO, MES Y AÑO
 DECLARE EXIT HANDLER FOR 1062
 	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-13: ya existe un presupuesto para esa categoria, mes y ano';
 
@@ -529,7 +544,7 @@ IF v_tipo_cat <> 'gasto' THEN
 	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-14: solo se pueden presupuestar categorias de tipo gasto';
 END IF;
 
-INSERT INTO Presupuesto (id_usuario, id_categoria, importe, mes, anio, activo)
+INSERT INTO Presupuesto (usuarioid, id_categoria, importe, mes, anio, activo)
 	VALUES (p_id_usuario, p_id_categoria, p_importe, p_mes, p_anio, 1);
 SET p_id_presupuesto = LAST_INSERT_ID();
 END//
