@@ -474,3 +474,157 @@ SET importe = 9999999.00
 WHERE id = @id_trans;
 
 ROLLBACK;
+
+
+-- COMPROBAR FUNCIONES
+
+
+-- Saldo total de las cuentas activas de Ana en EUR
+
+SELECT fn_saldo_total(2, 'EUR') AS saldo_total_ana;
+
+-- Tipo de transferencia
+
+SELECT
+    id,
+    fn_tipo_transferencia(id) AS tipo
+FROM Transferencia
+WHERE id IN (1, 4, 5)
+ORDER BY id;
+
+-- Gasto de Ana en Alimentación durante noviembre de 2026
+
+SELECT fn_gasto_categoria(2, 3, 11, 2026)
+    AS gasto_alimentacion_noviembre;
+
+-- Comprobar si los usuarios son clientes
+
+SELECT
+    fn_es_cliente(1) AS admin_es_cliente,
+    fn_es_cliente(2) AS ana_es_cliente,
+    fn_es_cliente(3) AS luis_es_cliente;
+
+-- Comprobar accesibilidad de categorías
+
+SELECT
+    fn_categoria_accesible(3, 2) AS categoria_general_ana,
+    fn_categoria_accesible(9, 2) AS categoria_personal_ana,
+    fn_categoria_accesible(11, 2) AS categoria_luis_para_ana;
+
+-- Dinero restante de los presupuestos
+
+SELECT
+    id,
+    fn_restante_presupuesto(id) AS restante
+FROM Presupuesto
+WHERE id IN (1, 6);
+
+-- Total de ingresos y gastos de Ana en noviembre de 2026
+
+SELECT
+    fn_total_mes(2, 'ingreso', 11, 2026) AS ingresos,
+    fn_total_mes(2, 'gasto', 11, 2026) AS gastos;
+    
+    
+-- COMPROBAR PROCEDIMIENTOS SOLO LECTURA
+
+
+-- RESUMEN MENSUAL
+
+CALL sp_resumen_mensual(2, 11, 2026); -- VÁLIDO
+
+CALL sp_resumen_mensual(2, 13, 2026); -- INVÁLIDO
+
+-- CONSULTAR MOVIMIENTOS
+
+CALL sp_consultar_movimiento(
+    2, 1,
+    '2026-11-01',
+    '2026-11-30',
+    NULL,
+    NULL
+);
+
+-- FILTRANDO DE UN TIPO
+
+CALL sp_consultar_movimiento(
+    2, 1,
+    '2026-11-01',
+    '2026-11-30',
+    'gasto',
+    NULL
+);
+
+-- A CUENTA AJENA O INEXISTENTE
+
+CALL sp_consultar_movimiento(
+    2, 4,
+    '2026-11-01',
+    '2026-11-30',
+    NULL,
+    NULL
+);
+
+-- LISTAR CUENTAS DE UN USUARIO
+
+CALL sp_listar_cuentas(2);
+
+-- GASTOS POR CATEGORÍA
+
+CALL sp_gasto_por_categorias(2, 10, 2026); -- EL PORCENTAJE INDICA LA PROPORCIÓN CON EL TOTAL GASTADO, NO CON EL INGRESO
+
+-- PRESUPUESTOS SUPERADOS
+
+CALL sp_presupuestos_superados(2, 11, 2026);
+
+CALL sp_presupuestos_superados(2, NULL, NULL); -- TODOS LOS MESES
+
+-- SEGUIMIENTO DE PRESUPUESTOS
+
+CALL sp_seguimiento_presupuestos(2, 11, 2026);
+
+-- HISTORIAL DE TRANSFERENCIAS
+
+CALL sp_historial_transferencias(2);
+
+-- LISTAR CATEGORIAS
+
+CALL sp_listar_categorias(2);
+    
+    
+-- PROCEDIMIENTOS CON CURSORES
+
+
+-- EVOLUCION GASTO POR CATEGORIA EN ÚLTIMOS 6 MESES
+
+CALL sp_evolucion_gasto_categoria(2, 3); -- Ana en Alimentacion
+
+CALL sp_evolucion_gasto_categoria(2, 11); -- Ana en Gimnasio (error porque Gimnasio solo lo tiene Luis)
+
+-- LISTAR USUARIOS
+
+CALL sp_listar_usuarios_admin(1); --VALIDO
+ 
+CALL sp_listar_usuarios_admin(2); --DENEGADO
+
+
+-- PROCEDIMIENTOS QUE MMODIFICAN DATOS
+
+
+CALL sp_crear_categoria(2, 'Suscripciones', 'gasto', 'personal', @id_cat_personal);
+
+CALL sp_registrar_usuario('Ana Test', 'ana.test@ejemplo.com', 'secreta123', 'cliente', @nuevo_usuario_id);
+
+CALL sp_crear_presupuesto(2, 4, 80.00, 11, 2026, @nuevo_presupuesto_id);
+
+CALL sp_realizar_transferencia(2, 1, 2, 50.00, '2026-10-12', 'Traspaso a hucha', @nueva_transf_id);
+
+CALL sp_registrar_movimiento(2, 3, 3, 'gasto', 99999.00, '2026-11-05', 'Exceso', 'efectivo', @id_err2); -- EL IMPORTE SUPERA AL SALDO
+
+CALL sp_consultar_movimiento(2, 999, '2026-01-01', '2026-12-31', NULL, NULL); -- ERROR, LA CUETA CON ID 999 NO EXISTE
+
+CALL sp_registrar_usuario('Pedro', 'pedro@ejemplo.com', '1234', 'cliente', @id_err1); -- ERROR: COCNTRASEÑA MUY CORTA
+
+CALL sp_realizar_transferencia(2, 1, 1, 10.00, '2026-11-05', 'Misma cuenta', @id_err3); -- ERROR: NO SE PUEDE HACER TRANSFERENCIA A UNA MISMA cuenta
+
+CALL sp_realizar_transferencia(2, 1, 2, 50.00, '2026-10-12', 'Traspaso a hucha', @nueva_transf_id);
