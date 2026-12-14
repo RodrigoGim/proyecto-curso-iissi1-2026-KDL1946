@@ -10,15 +10,15 @@ CREATE TABLE Usuario (
 
 CREATE TABLE Cuenta (
 	id INT PRIMARY KEY AUTO_INCREMENT,
-	usuarioid INT NOT NULL,
+	id_usuario INT NOT NULL,
 	nombre VARCHAR(255) NOT NULL,
 	saldo DECIMAL(10,2) NOT NULL,
 	fecha_apertura DATE NOT NULL DEFAULT CURDATE(),
 	activa TINYINT(1) DEFAULT 1,
 	moneda VARCHAR(3) DEFAULT 'EUR',
-	tipo VARCHAR(255) NOT NULL
+	tipo VARCHAR(255) NOT NULL,
 	CONSTRAINT tipo CHECK(tipo IN('corriente','efectivo','tarjeta','ahorro')),
-	FOREIGN KEY (usuarioid) REFERENCES Usuario(id)
+	FOREIGN KEY (id_usuario) REFERENCES Usuario(id)
 		ON DELETE CASCADE
 		ON UPDATE CASCADE
 );

@@ -19,7 +19,7 @@ INSERT INTO Categoria (`id`, `id_usuario`, `nombre`, `tipo`, `ambito`) VALUES
 	(12, 3, 'Mascota', 'gasto', 'personal'),
 	(13, 4, 'Viajes', 'gasto', 'personal');
 
-INSERT INTO Cuenta (`id`, `nombre`, `tipo`, `saldo`, `fecha_apertura`, `activa`, `moneda`, `usuarioid`) VALUES
+INSERT INTO Cuenta (`id`, `nombre`, `tipo`, `saldo`, `fecha_apertura`, `activa`, `moneda`, `id_usuario`) VALUES
 	(1, 'Cuenta nómina', 'corriente', 7087.95, '2026-06-20', 1, 'EUR', 2),
 	(2, 'Hucha', 'ahorro', 1400.00, '2026-07-01', 1, 'EUR', 2),
 	(3, 'Efectivo', 'efectivo', 102.80, '2026-11-01', 1, 'EUR', 2),

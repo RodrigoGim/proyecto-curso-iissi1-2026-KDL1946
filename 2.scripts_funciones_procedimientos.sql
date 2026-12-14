@@ -3,9 +3,9 @@ DELIMITER //
 CREATE FUNCTION fn_saldo_total(p_id_usuario INT, p_moneda CHAR(3)) 
 RETURNS DECIMAL(12,2)
 BEGIN
--- R.F.01: EL SALDO TOTAL ES EL SALDO DE TODAS LAS CUENTAS ACTIVAS DEL USUARIO
+-- R.F.01: saldo total de las cuentas activas del usuario en una moneda
 RETURN (SELECT COALESCE(SUM(saldo), 0) FROM Cuenta
-	WHERE usuarioid = p_id_usuario AND activa = 1 AND moneda = p_moneda);
+	WHERE id_usuario = p_id_usuario AND activa = 1 AND moneda = p_moneda);
 END//
 DELIMITER ;
 
@@ -16,7 +16,7 @@ BEGIN
   DECLARE v_mismo TINYINT(1);
 
 -- RM-08: INTERNA SI LAS CUENTAS ORIGEN Y DESTINO SON DEL MISMO USUARIO
-  SELECT (co.usuarioid = cd.usuarioid) INTO v_mismo
+  SELECT (co.id_usuario = cd.id_usuario) INTO v_mismo
 	  FROM Transferencia t
 	  JOIN Cuenta co ON co.id = t.id_cuenta_origen
 	  JOIN Cuenta cd ON cd.id = t.id_cuenta_destino
@@ -38,11 +38,10 @@ BEGIN
 	SELECT COALESCE(SUM(m.importe), 0) INTO gastoTotal
 	FROM movimiento m
 	JOIN cuenta c ON c.id = m.id_cuenta
-	WHERE c.usuarioid = p_id_usuario
+	WHERE c.id_usuario = p_id_usuario
 	AND m.id_categoria = p_id_categoria
 	AND MONTH(m.fecha_movimiento) = p_mes
-	AND YEAR(m.fecha_movimiento) = p_anio
-	AND tipo = 'gasto';
+	AND YEAR(m.fecha_movimiento) = p_anio;
 	
 	RETURN gastoTotal;
 END//
@@ -61,31 +60,30 @@ DELIMITER //
 CREATE FUNCTION fn_categoria_accesible(p_id_categoria INT, p_id_usuario INT)
 RETURNS TINYINT(1)
 BEGIN
--- RM-12: UNA CATEGORIA ES ACCESIBLE SI ES GENERAL O PERSONAL DEL USUARIO
+-- RM-12: una categoria es accesible si es general o personal del usuario
 RETURN EXISTS (SELECT 1 FROM Categoria
 	WHERE id = p_id_categoria AND (ambito = 'general' OR id_usuario = p_id_usuario));
 END//
 DELIMITER ;
 
+
+
 DELIMITER //
 CREATE FUNCTION fn_restante_presupuesto(p_id_presupuesto INT)
 RETURNS DECIMAL(10,2)
 BEGIN
-	DECLARE v_importe DECIMAL(10,2);
-	DECLARE v_usuarioid INT;
-	DECLARE v_id_categoria INT;
-	DECLARE v_mes TINYINT(2);
-	DECLARE v_anio SMALLINT(6);
-	
-	-- OBTENEMOS LOS DATOS DEL PRESUPUESTO ASOCIADO AL ID DEL PARAMETRO
-	
-	SELECT p.importe,p.id_usuario,p.id_categoria,p.mes,p.anio INTO v_importe,v_usuarioid,v_id_categoria,v_mes,v_anio
-	FROM presupuesto p
-	WHERE p.id = p_id_presupuesto;
-	
-	-- LLAMAMOS A LA FUNCION FN_GASTO_CATEGORIA
-	
-	RETURN v_importe - fn_gasto_categoria(v_usuarioid,v_id_categoria,v_mes,v_anio);
+DECLARE v_importe DECIMAL(10,2);
+DECLARE v_usuario INT;
+DECLARE v_categoria INT;
+DECLARE v_mes INT;
+DECLARE v_anio INT;
+
+-- RM-15: RESTANTE = IMPORTE - GASTO DE LA CATEGORIA
+SELECT importe, id_usuario, id_categoria, mes, anio
+	INTO v_importe, v_usuario, v_categoria, v_mes, v_anio
+	FROM Presupuesto WHERE id = p_id_presupuesto;
+
+RETURN v_importe - fn_gasto_categoria(v_usuario, v_categoria, v_mes, v_anio);
 END//
 DELIMITER ;
 
@@ -97,7 +95,7 @@ BEGIN
 RETURN (SELECT COALESCE(SUM(m.importe), 0)
 	FROM Movimiento m
 	JOIN Cuenta c ON c.id = m.id_cuenta
-	WHERE c.usuarioid = p_id_usuario
+	WHERE c.id_usuario = p_id_usuario
 		AND m.tipo = p_tipo
 		AND MONTH(m.fecha_movimiento) = p_mes
 		AND YEAR(m.fecha_movimiento) = p_anio);
@@ -127,7 +125,7 @@ CREATE PROCEDURE sp_consultar_movimiento(IN p_id_usuario INT, IN p_id_cuenta INT
 BEGIN
 	-- VEMOS SI, PRIMERAMENTE, LA CUENTA EXISTE O, DICHA CUENTA NO PERTENECE AL USUARIO.
 	
-	IF NOT EXISTS (SELECT 1 FROM Cuenta WHERE id = p_id_cuenta AND usuarioid = p_id_usuario) THEN
+	IF NOT EXISTS (SELECT 1 FROM Cuenta WHERE id = p_id_cuenta AND id_usuario = p_id_usuario) THEN
 		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'R.N.F.01: la cuenta no existe o no pertenece al usuario';
 	END IF;
 	
@@ -149,7 +147,7 @@ CREATE PROCEDURE sp_listar_cuentas(IN p_id_usuario INT)
 BEGIN
   SELECT id, nombre, tipo, saldo, moneda
 	FROM Cuenta
-	WHERE usuarioid = p_id_usuario AND activa = 1
+	WHERE id_usuario = p_id_usuario AND activa = 1
 	ORDER BY nombre;
 END//
 DELIMITER ;
@@ -165,14 +163,13 @@ BEGIN
 	
 	-- AGRUPAMOS LOS GASTOS POR CATEGORIAS, V_TOTAL ES PARA EL PORCENTAJE DEL GASTO DE DICHA CATEGORIA RESPECTO AL TOTAL
 	
-	SELECT c.nombre AS categoriaNombre,SUM(m.importe) AS total,ROUND(100 * SUM(m.importe) / v_total, 2) AS porcentaje
+	SELECT c.nombre AS categoriaNombre,SUM(m.importe) AS total,ROUND(100 * SUM(m.importe) / NULLIF(v_total, 0), 2) AS porcentaje
 	FROM Categoria c
 	JOIN movimiento m ON m.id_categoria = c.id
 	JOIN cuenta cu ON cu.id = m.id_cuenta
-	WHERE cu.usuarioid = p_id_usuario
+	WHERE cu.id_usuario = p_id_usuario
 	 AND MONTH(m.fecha_movimiento) = p_mes
 	 AND YEAR(m.fecha_movimiento) = p_anio
-	 AND m.tipo = 'gasto'
 	GROUP BY c.id, c.nombre
 	ORDER BY categoriaNombre DESC;
 	
@@ -202,7 +199,7 @@ DELIMITER ;
 DELIMITER //
 CREATE PROCEDURE sp_seguimiento_presupuestos(IN p_id_usuario INT, IN p_mes INT, IN p_anio INT)
 BEGIN
--- R.F.05: PREVISTO, GASTO REAL Y RESTANTE DE LOS PRESUPUESTOS ACTIVOS DEL MES
+-- R.F.05: previsto, gasto real y restante de los presupuestos activos del mes
 SELECT p.id, c.nombre AS categoria, p.importe AS previsto,
 			fn_gasto_categoria(p.id_usuario, p.id_categoria, p.mes, p.anio) AS gasto_real,
 			fn_restante_presupuesto(p.id) AS restante
@@ -220,22 +217,22 @@ CREATE PROCEDURE sp_historial_transferencias(IN p_id_usuario INT)
 BEGIN
 
 SELECT t.id, t.fecha, t.importe, t.concepto,
-			CASE WHEN co.usuarioid = p_id_usuario AND cd.usuarioid = p_id_usuario THEN 'entre mis cuentas'
-						WHEN co.usuarioid = p_id_usuario THEN 'enviada'
+			CASE WHEN co.id_usuario = p_id_usuario AND cd.id_usuario = p_id_usuario THEN 'entre mis cuentas'
+						WHEN co.id_usuario = p_id_usuario THEN 'enviada'
 						ELSE 'recibida' END AS sentido,
 			fn_tipo_transferencia(t.id) AS tipo,
-			IF(co.usuarioid = p_id_usuario, co.nombre, NULL) AS cuenta_origen,
-			IF(cd.usuarioid = p_id_usuario, cd.nombre, NULL) AS cuenta_destino
+			IF(co.id_usuario = p_id_usuario, co.nombre, NULL) AS cuenta_origen,
+			IF(cd.id_usuario = p_id_usuario, cd.nombre, NULL) AS cuenta_destino
 	FROM Transferencia t
 	JOIN Cuenta co ON co.id = t.id_cuenta_origen
 	JOIN Cuenta cd ON cd.id = t.id_cuenta_destino
-	WHERE co.usuarioid = p_id_usuario OR cd.usuarioid = p_id_usuario
+	WHERE co.id_usuario = p_id_usuario OR cd.id_usuario = p_id_usuario
 	ORDER BY t.fecha DESC, t.id DESC;
 END//
 DELIMITER ;
 
 DELIMITER //
-CREATE PROCEDURE sp_listar_categorias(IN p_id_usuario INT)
+CREATE PROCEDURE `sp_listar_categorias`(IN p_id_usuario INT)
 BEGIN
 
 SELECT id, nombre, tipo, ambito
@@ -263,7 +260,7 @@ IF COALESCE(p_rol, 'cliente') NOT IN ('cliente', 'administrador') THEN
 	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'el rol debe ser cliente o administrador';
 END IF;
 
-INSERT INTO Usuario (nombre, contraseña, email, fecha_alta, rol)
+INSERT INTO Usuario (nombre, `contraseña`, email, fecha_alta, rol)
 	VALUES (TRIM(p_nombre), TRIM(p_contrasena), TRIM(p_email), CURDATE(), COALESCE(p_rol, 'cliente'));
 SET p_id_usuario = LAST_INSERT_ID();
 END//
@@ -288,19 +285,19 @@ IF COALESCE(p_saldo_inicial, 0) < 0 THEN
 	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-03: el saldo inicial no puede ser negativo';
 END IF;
 
--- POR DEFECTO, SALDO 0, MONEDA = 'EUR' Y ACTIVA
-INSERT INTO Cuenta (nombre, tipo, saldo, fecha_apertura, activa, moneda, usuarioid)
+-- por defecto: saldo 0, moneda EUR y cuenta activa
+INSERT INTO Cuenta (nombre, tipo, saldo, fecha_apertura, activa, moneda, id_usuario)
 	VALUES (TRIM(p_nombre), p_tipo, COALESCE(p_saldo_inicial, 0), CURDATE(), 1, COALESCE(p_moneda, 'EUR'), p_id_usuario);
 SET p_id_cuenta = LAST_INSERT_ID();
 END//
 DELIMITER ;
 
 DELIMITER //
-CREATE PROCEDURE sp_desactivar_cuenta(IN p_id_usuario INT, IN p_id_cuenta INT)
+CREATE PROCEDURE `sp_desactivar_cuenta`(IN p_id_usuario INT, IN p_id_cuenta INT)
 BEGIN
 DECLARE v_titular INT;
 
-SELECT usuarioid INTO v_titular FROM Cuenta WHERE id = p_id_cuenta;
+SELECT id_usuario INTO v_titular FROM Cuenta WHERE id = p_id_cuenta;
 IF v_titular IS NULL THEN
 	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'la cuenta no existe';
 END IF;
@@ -308,70 +305,55 @@ IF v_titular <> p_id_usuario THEN
 	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'R.N.F.01: la cuenta no pertenece al usuario';
 END IF;
 
--- R.N.07: LAS CUENTAS CON HISTORIAL SE DESACTIVAN, NO SE BORRAN
+-- R.N.07: las cuentas con historial se desactivan, no se borran
 UPDATE Cuenta SET activa = 0 WHERE id = p_id_cuenta;
 END//
 DELIMITER ;
 
 DELIMITER //
-CREATE PROCEDURE sp_crear_categoria(IN p_id_usuario INT, IN p_nombre VARCHAR(100), IN p_tipo VARCHAR(10), IN p_ambito VARCHAR(10), OUT p_id_categoria INT)
+CREATE PROCEDURE `sp_crear_categoria`(IN p_id_usuario INT, IN p_nombre VARCHAR(100), IN p_tipo VARCHAR(10), IN p_ambito VARCHAR(10), OUT p_id_categoria INT)
 BEGIN
 DECLARE v_rol VARCHAR(20);
 
-  SELECT rol INTO v_rol
-  FROM Usuario
-  WHERE id = p_id_usuario;
+SELECT rol INTO v_rol FROM Usuario WHERE id = p_id_usuario;
+IF v_rol IS NULL THEN
+	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'el usuario no existe';
+END IF;
+IF p_nombre IS NULL OR TRIM(p_nombre) = '' THEN
+	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'faltan datos obligatorios: nombre de la categoria';
+END IF;
+IF p_tipo IS NULL OR p_tipo NOT IN ('ingreso', 'gasto') THEN
+	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'el tipo de categoria debe ser ingreso o gasto';
+END IF;
+IF p_ambito IS NULL OR p_ambito NOT IN ('general', 'personal') THEN
+	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'el ambito debe ser general o personal';
+END IF;
 
-  IF v_rol IS NULL THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'el usuario no existe';
-  END IF;
-
-  IF p_nombre IS NULL OR TRIM(p_nombre) = '' THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'faltan datos obligatorios: nombre de la categoria';
-  END IF;
-
-  IF p_tipo IS NULL OR p_tipo NOT IN ('ingreso', 'gasto') THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'el tipo de categoria debe ser ingreso o gasto';
-  END IF;
-
-  IF p_ambito IS NULL OR p_ambito NOT IN ('general', 'personal') THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'el ambito debe ser general o personal';
-  END IF;
-
-  IF p_ambito = 'general' THEN
-    -- R.N.08: SOLO EL ADMINISTRADOR PUEDE CREAR CATEGORÍAS GENERALES
-    IF v_rol <> 'administrador' THEN
-      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'R.N.08: solo un administrador puede crear categorias generales';
-    END IF;
-
-    -- RM-11: NO PUEDE COINCIDIR CON NINGUNA CATEGORÍA EXISTENTE
-    IF EXISTS (SELECT 1 FROM Categoria WHERE nombre = TRIM(p_nombre)) THEN
-      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-11: ya existe una categoria con ese nombre';
-    END IF;
-
-    INSERT INTO Categoria (id_usuario, nombre, tipo, ambito)
-    VALUES (NULL, TRIM(p_nombre), p_tipo, 'general');
-  ELSE
-    -- RM-02: LAS CATEGORÍAS PERSONALES SOLO LAS CREA UN CLIENTE
-    IF v_rol <> 'cliente' THEN
-      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-02: el creador de una categoria personal debe ser un usuario con rol cliente';
-    END IF;
-
-    -- RM-11: NO PUEDE COINCIDIR CON UNA CATEGORÍA GENERAL NI CON UNA PERSONAL DEL MISMO USUARIO
-    IF EXISTS (
-      SELECT 1
-      FROM Categoria
-      WHERE nombre = TRIM(p_nombre)
-        AND (ambito = 'general' OR id_usuario = p_id_usuario)
-    ) THEN
-      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-11: ya existe una categoria con ese nombre';
-    END IF;
-
-    INSERT INTO Categoria (id_usuario, nombre, tipo, ambito)
-    VALUES (p_id_usuario, TRIM(p_nombre), p_tipo, 'personal');
-  END IF;
-
-  SET p_id_categoria = LAST_INSERT_ID();
+IF p_ambito = 'general' THEN
+	-- R.N.08: solo el administrador crea categorias generales
+	IF v_rol <> 'administrador' THEN
+		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'R.N.08: solo un administrador puede crear categorias generales';
+	END IF;
+	-- RM-11: el nombre no puede coincidir con ninguna categoria existente
+	IF EXISTS (SELECT 1 FROM Categoria WHERE nombre = TRIM(p_nombre)) THEN
+		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-11: ya existe una categoria con ese nombre';
+	END IF;
+	INSERT INTO Categoria (id_usuario, nombre, tipo, ambito)
+		VALUES (NULL, TRIM(p_nombre), p_tipo, 'general');
+ELSE
+	-- RM-02: las categorias personales son de clientes
+	IF v_rol <> 'cliente' THEN
+		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-02: el creador de una categoria personal debe ser un usuario con rol cliente';
+	END IF;
+	-- RM-11: no puede coincidir con una general ni con otra suya
+	IF EXISTS (SELECT 1 FROM Categoria
+						WHERE nombre = TRIM(p_nombre) AND (ambito = 'general' OR id_usuario = p_id_usuario)) THEN
+		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-11: ya existe una categoria con ese nombre';
+	END IF;
+	INSERT INTO Categoria (id_usuario, nombre, tipo, ambito)
+		VALUES (p_id_usuario, TRIM(p_nombre), p_tipo, 'personal');
+END IF;
+SET p_id_categoria = LAST_INSERT_ID();
 END//
 DELIMITER ;
 
@@ -405,8 +387,8 @@ END IF;
 
 START TRANSACTION;
 
--- R.N.F.03: SE BLOQUEA LA CUENTA PARA QUE DOS MOVIMIENTOS SIMULTANEOS NO PIERDAN NINGUNA ACTUALIZACION DEL SALDO
-SELECT usuarioid, activa, saldo INTO v_titular, v_activa, v_saldo
+-- R.N.F.03: se bloquea la cuenta para que dos movimientos simultaneos no pierdan ninguna actualizacion del saldo
+SELECT id_usuario, activa, saldo INTO v_titular, v_activa, v_saldo
 	FROM Cuenta WHERE id = p_id_cuenta FOR UPDATE;
 
 IF v_titular IS NULL THEN
@@ -419,7 +401,7 @@ IF v_activa = 0 THEN
 	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-09: la cuenta esta inactiva y no admite movimientos';
 END IF;
 
--- RM-06: SIN CATEGORIA SE ASIGNA "OTROS GASTOS" U "OTROS INGRESOS"
+-- RM-06: sin categoria se asigna "Otros gastos" u "Otros ingresos"
 IF p_id_categoria IS NULL THEN
 	SELECT id INTO v_categoria FROM Categoria
 		WHERE ambito = 'general' AND nombre = IF(p_tipo = 'gasto', 'Otros gastos', 'Otros ingresos');
@@ -438,7 +420,7 @@ IF v_tipo_cat <> p_tipo THEN
 	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-06: el tipo del movimiento no coincide con el de su categoria';
 END IF;
 
--- RM-03: UN GASTO NO PUEDE DEJAR EL SALDO EN NEGATIVO
+-- RM-03: un gasto no puede dejar el saldo por debajo de 0
 IF p_tipo = 'gasto' AND p_importe > v_saldo THEN
 	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-03: saldo insuficiente en la cuenta';
 END IF;
@@ -478,16 +460,16 @@ IF p_id_origen = p_id_destino THEN
 	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-07: la cuenta origen y la cuenta destino deben ser distintas';
 END IF;
 
--- R.N.F.03: LA TRANSFERENCIA SE COMPLETA O NO SE HACE
+-- R.N.F.03: la transferencia se hace entera o no se hace
 START TRANSACTION;
 
--- SE BLOQUEAN LAS DOS CUENTAS A LA VEZ
+-- se bloquean las dos cuentas a la vez (siempre en orden de id) para evitar interbloqueos
 SELECT COUNT(*) INTO v_n FROM Cuenta WHERE id IN (p_id_origen, p_id_destino) FOR UPDATE;
 IF v_n < 2 THEN
 	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'la cuenta origen o la cuenta destino no existe';
 END IF;
 
-SELECT usuarioid, activa, saldo, moneda INTO v_titular_o, v_activa_o, v_saldo_o, v_moneda_o
+SELECT id_usuario, activa, saldo, moneda INTO v_titular_o, v_activa_o, v_saldo_o, v_moneda_o
 	FROM Cuenta WHERE id = p_id_origen;
 SELECT activa, moneda INTO v_activa_d, v_moneda_d
 	FROM Cuenta WHERE id = p_id_destino;
@@ -518,7 +500,7 @@ DELIMITER //
 CREATE PROCEDURE sp_crear_presupuesto(IN p_id_usuario INT, IN p_id_categoria INT, IN p_importe DECIMAL(12,2), IN p_mes INT, IN p_anio INT, OUT p_id_presupuesto INT)
 BEGIN
 DECLARE v_tipo_cat VARCHAR(10);
--- RM-13: UN PRESUPUESTO POR USUARIO, MES Y AÑO
+-- RM-13: un presupuesto por usuario, categoria, mes y ano
 DECLARE EXIT HANDLER FOR 1062
 	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RM-13: ya existe un presupuesto para esa categoria, mes y ano';
 
