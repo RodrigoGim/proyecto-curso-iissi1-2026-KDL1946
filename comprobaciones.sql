@@ -474,3 +474,16 @@ SET importe = 9999999.00
 WHERE id = @id_trans;
 
 ROLLBACK;
+
+
+-- COMPROBACION DE FUNCIONES:
+
+CALL sp_crear_categoria(2, 'Suscripciones', 'gasto', 'personal', @id_cat_personal);
+CALL sp_registrar_usuario('Ana Test', 'ana.test@ejemplo.com', 'secreta123', 'cliente', @nuevo_usuario_id);
+CALL sp_crear_presupuesto(2, 4, 80.00, 11, 2026, @nuevo_presupuesto_id);
+CALL sp_realizar_transferencia(2, 1, 2, 50.00, '2026-10-12', 'Traspaso a hucha', @nueva_transf_id);
+CALL sp_registrar_movimiento(2, 3, 3, 'gasto', 99999.00, '2026-11-05', 'Exceso', 'efectivo', @id_err2); --EL IMPORTE SUPERA AL SALDO
+CALL sp_consultar_movimiento(2, 999, '2026-01-01', '2026-12-31', NULL, NULL); --ERROR, LA CUETA CON ID 999 NO EXISTE
+CALL sp_registrar_usuario('Pedro', 'pedro@ejemplo.com', '1234', 'cliente', @id_err1); --ERROR: COCNTRASEÑA MUY CORTA
+CALL sp_realizar_transferencia(2, 1, 1, 10.00, '2026-11-05', 'Misma cuenta', @id_err3); --ERROR: NO SE PUEDE HACER TRANSFERENCIA A UNA MISMA CUENTA
+CALL sp_realizar_transferencia(2, 1, 2, 50.00, '2026-10-12', 'Traspaso a hucha', @nueva_transf_id);
